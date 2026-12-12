@@ -4,24 +4,28 @@ name: Arpy Remote e2e
 
 on:
   workflow_dispatch:
-  push:
-    branches: ["claude/**"]
-    paths: [".github/workflows/arpy-e2e.yml"]
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: false
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   e2e:
     runs-on: windows-2022
     env:
-      TAG: arpy-2
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Download the build
         shell: pwsh
         run: |
-          gh release download $env:TAG -R $env:GITHUB_REPOSITORY -p '*.exe' -D dl
+          $tag = '${{ inputs.tag }}'
+          if (-not $tag) { $tag = gh release list -R $env:GITHUB_REPOSITORY --limit 20 --json tagName,createdAt --jq '[.[] | select(.tagName | test("^arpy-[0-9]+$"))] | sort_by(.createdAt) | last | .tagName' }
+          "testing $tag"
+          gh release download $tag -R $env:GITHUB_REPOSITORY -p '*.exe' -D dl
           Get-ChildItem dl | Format-Table Name, Length
 
       - name: Customer first start
@@ -48,7 +52,7 @@ jobs:
         run: |
           $pw = 'E2e' + [guid]::NewGuid().ToString('N').Substring(0, 12)
           "PW=$pw" | Out-File -Append $env:GITHUB_ENV
-          Get-Process | Where-Object { $_.Path -match 'arpyremote\\' } | Stop-Process -Force
+          Get-Process | Where-Object { $_.Path -match '\\(arpyremote|rustdesk)\\' } | Stop-Process -Force
           Start-Sleep 3
           $cfg = Get-ChildItem "$env:APPDATA" -Recurse -Filter '*.toml' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'Arpy Remote\\config' -and $_.Name -notmatch '2|local|default|hwcodec' -and $_.DirectoryName -notmatch 'peers' } | Select-Object -First 1
           "config file: $($cfg.FullName)"
@@ -69,7 +73,7 @@ jobs:
         run: |
           Start-Process -FilePath (Resolve-Path dl\ArpyRemoteTech-*.exe) -ArgumentList '--connect', $env:ID, '--password', $env:PW
           Start-Sleep 60
-          Get-Process | Where-Object { $_.Path -match 'rustdesk|arpy' } | Format-Table Id, ProcessName, MainWindowTitle -AutoSize | Out-String -Width 300
+          Get-Process | Where-Object { $_.Path -match 'rustdesk|arpy' } | Format-Table Id, ProcessName, Path, MainWindowTitle -AutoSize | Out-String -Width 300
 
       - name: Screenshot (connected)
         shell: pwsh
@@ -91,7 +95,9 @@ jobs:
 
       - name: Upload screenshots
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: arpy-e2e-screens
-          path: shots
+        shell: pwsh
+        run: |
+          # Artifacts are not reachable from the build helper; a throwaway prerelease is.
+          gh release view arpy-e2e-shots -R $env:GITHUB_REPOSITORY 2>$null
+          if ($LASTEXITCODE -ne 0) { gh release create arpy-e2e-shots -R $env:GITHUB_REPOSITORY --prerelease --title "e2e screenshots (temporary)" --notes "Throwaway test screenshots." --target $env:GITHUB_SHA }
+          gh release upload arpy-e2e-shots -R $env:GITHUB_REPOSITORY (Get-ChildItem shots\*.png).FullName --clobber

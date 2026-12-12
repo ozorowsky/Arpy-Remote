@@ -460,3 +460,9 @@ jobs:
           name: Arpy Remote build ${{ github.run_number }}
           body: "Arpy Remote (ArpCode's build of RustDesk, AGPL-3.0) from ${{ github.sha }}. Source: this repository at that commit."
           files: ./SignOutput/*.exe
+
+  e2e:
+    needs: [build-for-windows-flutter]
+    uses: ./.github/workflows/arpy-e2e.yml
+    with:
+      tag: arpy-${{ github.run_number }}
