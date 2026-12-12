@@ -8,6 +8,9 @@ source is this repository). It is built in two flavors from the same source:
   access, and only ArpCode's RustDesk server.
 - `technician.json`: **Arpy Remote Tech**, outgoing-only, starts sessions in Scale adaptive and muted.
 
+The app names are `ArpyRemote` and `ArpyRemoteTech` (no space): RustDesk's installer only accepts letters,
+numbers, hyphens and underscores, because the name goes into its install scripts and paths.
+
 The JSON uses RustDesk's custom-client format. Instead of a signed `custom.txt`, the build embeds it
 (`ARPY_CLIENT_CONFIG`, read in `src/common.rs` `load_custom_client`). The server address and key are
 public values: every client needs them to reach the server. No passwords or private keys belong here.

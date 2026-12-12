@@ -1,5 +1,5 @@
 {
-  "app-name": "Arpy Remote",
+  "app-name": "ArpyRemote",
   "conn-type": "incoming",
   "override-settings": {
     "custom-rendezvous-server": "13.68.254.140",

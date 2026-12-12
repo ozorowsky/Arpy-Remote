@@ -54,7 +54,7 @@ jobs:
           "PW=$pw" | Out-File -Append $env:GITHUB_ENV
           Get-Process | Where-Object { $_.Path -match '\\(arpyremote|rustdesk)\\' } | Stop-Process -Force
           Start-Sleep 3
-          $cfg = Get-ChildItem "$env:APPDATA" -Recurse -Filter '*.toml' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'Arpy Remote\\config' -and $_.Name -notmatch '2|local|default|hwcodec' -and $_.DirectoryName -notmatch 'peers' } | Select-Object -First 1
+          $cfg = Get-ChildItem "$env:APPDATA" -Recurse -Filter '*.toml' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'ArpyRemote\\config' -and $_.Name -notmatch '2|local|default|hwcodec' -and $_.DirectoryName -notmatch 'peers' } | Select-Object -First 1
           "config file: $($cfg.FullName)"
           $text = Get-Content $cfg.FullName -Raw
           if ($text -match "(?m)^password\s*=.*$") { $text = $text -replace "(?m)^password\s*=.*$", "password = '$pw'" } else { $text = "password = '$pw'`n" + $text }
@@ -101,7 +101,7 @@ jobs:
           Start-Sleep 3
           "--- packer --silent-install output:"
           & (Resolve-Path dl\ArpyRemote-*.exe) --silent-install 2>&1 | Out-String
-          $exe = "$env:ProgramFiles\Arpy Remote\Arpy Remote.exe"
+          $exe = "$env:ProgramFiles\ArpyRemote\ArpyRemote.exe"
           for ($i = 0; $i -lt 90 -and -not (Test-Path $exe); $i++) { Start-Sleep 2 }
           if (-not (Test-Path $exe)) {
             "--- not installed by the packer; LOCALAPPDATA folders:"
@@ -111,7 +111,7 @@ jobs:
             & $inner.FullName --silent-install 2>&1 | Out-String
             for ($i = 0; $i -lt 60 -and -not (Test-Path $exe); $i++) { Start-Sleep 2 }
           }
-          Get-ChildItem "$env:APPDATA\Arpy Remote\log" -Recurse -Filter '*.log' -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName | Select-String -Pattern 'install' | Select-Object -Last 15 | ForEach-Object { $_.Line } }
+          Get-ChildItem "$env:APPDATA\ArpyRemote\log" -Recurse -Filter '*.log' -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName | Select-String -Pattern 'install' | Select-Object -Last 15 | ForEach-Object { $_.Line } }
           if (-not (Test-Path $exe)) { Get-ChildItem $env:ProgramFiles -Directory | Where-Object Name -match 'arpy|rust' | Format-Table Name; throw "not installed at $exe" }
           "installed: $exe"
           Start-Sleep 20
