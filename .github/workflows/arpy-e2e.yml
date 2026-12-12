@@ -93,6 +93,47 @@ jobs:
             Get-Content $_.FullName | Select-String -Pattern 'Connection opened|authoriz|Login|password|hide|incoming|outgoing|cm|close|error' | Select-Object -Last 60 | ForEach-Object { ($_.Line -replace '\b\d{8,12}\b', '<id>') -replace [regex]::Escape("$env:PW"), '<pw>' }
           }
 
+      - name: Installed customer (what the ArpCode agent does)
+        if: always()
+        shell: pwsh
+        run: |
+          Get-Process | Where-Object { $_.Path -match '\\(arpyremote|arpyremotetech|rustdesk)\\' } | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep 3
+          Start-Process -FilePath (Resolve-Path dl\ArpyRemote-*.exe) -ArgumentList '--silent-install' -Wait
+          $exe = "$env:ProgramFiles\Arpy Remote\Arpy Remote.exe"
+          for ($i = 0; $i -lt 90 -and -not (Test-Path $exe); $i++) { Start-Sleep 2 }
+          if (-not (Test-Path $exe)) { Get-ChildItem $env:ProgramFiles | Format-Table Name; throw "not installed at $exe" }
+          "installed: $exe"
+          Start-Sleep 20
+          Get-Service | Where-Object { $_.Name -match 'arpy|rustdesk' -or $_.DisplayName -match 'arpy|rustdesk' } | Format-Table Name, DisplayName, Status -AutoSize | Out-String -Width 200
+          $pw = 'E2i' + [guid]::NewGuid().ToString('N').Substring(0, 21)
+          $out = (& $exe --password $pw | Out-String).Trim()
+          "set password: $out"
+          if ($out -notmatch 'Done') { throw 'password not set' }
+          $opt = (& $exe --option custom-rendezvous-server | Out-String).Trim()
+          "rendezvous option: $opt"
+          $id = ''
+          for ($i = 0; $i -lt 10 -and $id -notmatch '^\d{6,12}$'; $i++) { $id = (& $exe --get-id | Out-String).Trim(); if ($id -notmatch '^\d{6,12}$') { Start-Sleep 3 } }
+          if ($id -notmatch '^\d{6,12}$') { throw 'installed customer gave no ID' }
+          "installed customer ID found (not printed)"
+          Get-Process | Where-Object { $_.Path -match 'arpy' } | Format-Table Id, ProcessName, Path, MainWindowTitle -AutoSize | Out-String -Width 300
+          Start-Process -FilePath (Resolve-Path dl\ArpyRemoteTech-*.exe) -ArgumentList '--connect', $id, '--password', $pw
+          Start-Sleep 60
+          Get-Process | Where-Object { $_.Path -match 'arpy' } | Format-Table Id, ProcessName, Path, MainWindowTitle -AutoSize | Out-String -Width 300
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $img = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($img).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $img.Save("shots\3-installed-connected.png")
+          $logs = @("$env:APPDATA", "C:\Windows\ServiceProfiles\LocalService\AppData\Roaming", "C:\Windows\System32\config\systemprofile\AppData\Roaming")
+          Get-ChildItem $logs -Recurse -Filter '*.log' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'Arpy' -and $_.LastWriteTime -gt (Get-Date).AddMinutes(-3) } | ForEach-Object {
+            "== $($_.FullName -replace [regex]::Escape($env:USERNAME), 'USER')"
+            Get-Content $_.FullName | Select-String -Pattern 'Connection opened|authoriz|Login|password|cm|close|error' | Select-Object -Last 30 | ForEach-Object { ($_.Line -replace '\b\d{8,12}\b', '<id>') -replace [regex]::Escape($pw), '<pw>' }
+          }
+          & $exe --uninstall
+          Start-Sleep 15
+          "after uninstall, installed: $(Test-Path $exe)"
+
       - name: Upload screenshots
         if: always()
         shell: pwsh
