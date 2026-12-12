@@ -371,7 +371,8 @@ Widget buildConnectionCard(Client client) {
         client.type_() == ClientType.file ||
                 client.type_() == ClientType.portForward ||
                 client.type_() == ClientType.terminal ||
-                client.disconnected
+                client.disconnected ||
+                gFFI.serverModel.hideCm // Arpy Remote: no permission switches for the person
             ? Offstage()
             : _PrivilegeBoard(client: client),
         Expanded(
