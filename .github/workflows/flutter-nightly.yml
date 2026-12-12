@@ -1,9 +1,7 @@
 name: Flutter Nightly Build
 
 on:
-  schedule:
-    # schedule build every night
-    - cron: "0 0 * * *"
+  # Arpy Remote: no scheduled runs in this fork (by hand only).
   workflow_dispatch:
 
 jobs:

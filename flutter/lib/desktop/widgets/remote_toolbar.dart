@@ -851,6 +851,7 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
             'Y') {
       toolbarItems.add(_KeyboardMenu(id: widget.id, ffi: widget.ffi));
     }
+    toolbarItems.add(_MuteMenu(ffi: widget.ffi));
     toolbarItems.add(_ChatMenu(id: widget.id, ffi: widget.ffi));
     if (!isWeb) {
       toolbarItems.add(_VoiceCallMenu(id: widget.id, ffi: widget.ffi));
@@ -3001,6 +3002,38 @@ class _RecordMenu extends StatelessWidget {
       hoverColor: recordingModel.start
           ? _ToolbarTheme.hoverRedColor
           : _ToolbarTheme.hoverBlueColor,
+    );
+  }
+}
+
+// Arpy Remote: one-click mute in the toolbar (the same option as Display > Mute).
+class _MuteMenu extends StatefulWidget {
+  final FFI ffi;
+  const _MuteMenu({Key? key, required this.ffi}) : super(key: key);
+
+  @override
+  State<_MuteMenu> createState() => _MuteMenuState();
+}
+
+class _MuteMenuState extends State<_MuteMenu> {
+  static const _option = 'disable-audio';
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = bind.sessionGetToggleOptionSync(
+            sessionId: widget.ffi.sessionId, arg: _option) ==
+        true;
+    return _IconMenuButton(
+      icon: Icon(muted ? Icons.volume_off : Icons.volume_up,
+          color: Colors.white, size: _ToolbarTheme.buttonSize * 0.7),
+      tooltip: muted ? 'Unmute' : 'Mute',
+      onPressed: () async {
+        await bind.sessionToggleOption(
+            sessionId: widget.ffi.sessionId, value: _option);
+        setState(() {});
+      },
+      color: _ToolbarTheme.blueColor,
+      hoverColor: _ToolbarTheme.hoverBlueColor,
     );
   }
 }

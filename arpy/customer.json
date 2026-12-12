@@ -1,0 +1,27 @@
+{
+  "app-name": "Arpy Remote",
+  "conn-type": "incoming",
+  "override-settings": {
+    "custom-rendezvous-server": "13.68.254.140",
+    "relay-server": "13.68.254.140",
+    "key": "7QR6pZVqjqzqANHf3IVz3oAezxBxH7uP1X93T7YXMSo=",
+    "api-server": "",
+    "verification-method": "use-permanent-password",
+    "approve-mode": "password",
+    "allow-hide-cm": "Y",
+    "hide-tray": "Y",
+    "hide-stop-service": "Y",
+    "hide-security-settings": "Y",
+    "hide-network-settings": "Y",
+    "hide-server-settings": "Y",
+    "hide-proxy-settings": "Y",
+    "hide-websocket-settings": "Y",
+    "hide-help-cards": "Y",
+    "direct-server": "N",
+    "enable-lan-discovery": "N",
+    "enable-tunnel": "N",
+    "allow-remote-config-modification": "N",
+    "enable-check-update": "N",
+    "allow-auto-update": "N"
+  }
+}

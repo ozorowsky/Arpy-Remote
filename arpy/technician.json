@@ -1,0 +1,21 @@
+{
+  "app-name": "Arpy Remote Tech",
+  "conn-type": "outgoing",
+  "override-settings": {
+    "custom-rendezvous-server": "13.68.254.140",
+    "relay-server": "13.68.254.140",
+    "key": "7QR6pZVqjqzqANHf3IVz3oAezxBxH7uP1X93T7YXMSo=",
+    "api-server": "",
+    "hide-server-settings": "Y",
+    "hide-proxy-settings": "Y",
+    "hide-websocket-settings": "Y",
+    "hide-help-cards": "Y",
+    "enable-lan-discovery": "N",
+    "enable-check-update": "N",
+    "allow-auto-update": "N"
+  },
+  "default-settings": {
+    "view-style": "adaptive",
+    "disable-audio": "Y"
+  }
+}
