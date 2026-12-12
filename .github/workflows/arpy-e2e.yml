@@ -1,0 +1,97 @@
+# Arpy Remote end-to-end check on a GitHub Windows runner: technician flavor connects to the customer
+# flavor through ArpCode's server with a throwaway password. Logs are public: nothing secret is printed.
+name: Arpy Remote e2e
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/workflows/arpy-e2e.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: windows-2022
+    env:
+      TAG: arpy-2
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Download the build
+        shell: pwsh
+        run: |
+          gh release download $env:TAG -R $env:GITHUB_REPOSITORY -p '*.exe' -D dl
+          Get-ChildItem dl | Format-Table Name, Length
+
+      - name: Customer first start
+        shell: pwsh
+        run: |
+          Start-Process -FilePath (Resolve-Path dl\ArpyRemote-*.exe)
+          Start-Sleep 45
+          Get-Process | Where-Object { $_.Path -match 'rustdesk|arpy' } | Format-Table Id, ProcessName, Path, MainWindowTitle -AutoSize | Out-String -Width 300
+          "--- AppData folders"
+          Get-ChildItem $env:APPDATA, $env:LOCALAPPDATA -Directory | Where-Object Name -match 'rust|arpy' | ForEach-Object { $_.FullName; Get-ChildItem $_.FullName -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 30 | ForEach-Object { "  " + $_.FullName } }
+
+      - name: Screenshot (customer idle)
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $img = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($img).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          New-Item -ItemType Directory shots -Force | Out-Null
+          $img.Save("shots\1-customer-idle.png")
+
+      - name: Set a throwaway password and restart the customer
+        shell: pwsh
+        run: |
+          $pw = 'E2e' + [guid]::NewGuid().ToString('N').Substring(0, 12)
+          "PW=$pw" | Out-File -Append $env:GITHUB_ENV
+          Get-Process | Where-Object { $_.Path -match 'arpyremote\\' } | Stop-Process -Force
+          Start-Sleep 3
+          $cfg = Get-ChildItem "$env:APPDATA" -Recurse -Filter '*.toml' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'Arpy Remote\\config' -and $_.Name -notmatch '2|local|default|hwcodec' -and $_.DirectoryName -notmatch 'peers' } | Select-Object -First 1
+          "config file: $($cfg.FullName)"
+          $text = Get-Content $cfg.FullName -Raw
+          if ($text -match "(?m)^password\s*=.*$") { $text = $text -replace "(?m)^password\s*=.*$", "password = '$pw'" } else { $text = "password = '$pw'`n" + $text }
+          Set-Content -Path $cfg.FullName -Value $text -NoNewline
+          Start-Process -FilePath (Resolve-Path dl\ArpyRemote-*.exe)
+          Start-Sleep 30
+          $inner = Get-ChildItem "$env:LOCALAPPDATA\arpyremote\*.exe", "$env:LOCALAPPDATA\rustdesk\*.exe" -ErrorAction SilentlyContinue | Where-Object Name -match '^(arpyremote|rustdesk)\.exe$' | Select-Object -First 1
+          "inner exe: $($inner.FullName)"
+          $id = (& $inner.FullName --get-id | Out-String).Trim()
+          if ($id -notmatch '^\d{6,12}$') { throw "no customer ID (got '$id')" }
+          "ID=$id" | Out-File -Append $env:GITHUB_ENV
+          "customer ID found (not printed)"
+
+      - name: Technician connects
+        shell: pwsh
+        run: |
+          Start-Process -FilePath (Resolve-Path dl\ArpyRemoteTech-*.exe) -ArgumentList '--connect', $env:ID, '--password', $env:PW
+          Start-Sleep 60
+          Get-Process | Where-Object { $_.Path -match 'rustdesk|arpy' } | Format-Table Id, ProcessName, MainWindowTitle -AutoSize | Out-String -Width 300
+
+      - name: Screenshot (connected)
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $img = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($img).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $img.Save("shots\2-connected.png")
+
+      - name: Customer log (connection lines, IDs masked)
+        if: always()
+        shell: pwsh
+        run: |
+          Get-ChildItem "$env:APPDATA" -Recurse -Filter '*.log' -ErrorAction SilentlyContinue | Where-Object FullName -match 'Arpy' | ForEach-Object {
+            "== $($_.FullName -replace [regex]::Escape($env:USERNAME), 'USER')"
+            Get-Content $_.FullName | Select-String -Pattern 'Connection opened|authoriz|Login|password|hide|incoming|outgoing|cm|close|error' | Select-Object -Last 60 | ForEach-Object { ($_.Line -replace '\b\d{8,12}\b', '<id>') -replace [regex]::Escape("$env:PW"), '<pw>' }
+          }
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: arpy-e2e-screens
+          path: shots
