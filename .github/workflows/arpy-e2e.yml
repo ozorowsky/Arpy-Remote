@@ -4,6 +4,11 @@ name: Arpy Remote e2e
 
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release to test (default: the newest arpy-<number>). A name ending in -signed must be signed by Arpcode LLC."
+        type: string
+        required: false
   workflow_call:
     inputs:
       tag:
@@ -21,12 +26,26 @@ jobs:
     steps:
       - name: Download the build
         shell: pwsh
+        env:
+          TAG: ${{ inputs.tag }}
         run: |
-          $tag = '${{ inputs.tag }}'
+          $tag = $env:TAG
           if (-not $tag) { $tag = gh release list -R $env:GITHUB_REPOSITORY --limit 20 --json tagName --jq '[.[] | select(.tagName | test("^arpy-[0-9]+$")) | .tagName] | sort_by(ltrimstr("arpy-") | tonumber) | last' }
           "testing $tag"
           gh release download $tag -R $env:GITHUB_REPOSITORY -p '*.exe' -D dl
           Get-ChildItem dl | Format-Table Name, Length
+
+      - name: Publisher signature of the downloads
+        if: endsWith(inputs.tag, '-signed')
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem dl\*.exe
+          if ($files.Count -ne 2) { throw 'expected the customer and the technician' }
+          foreach ($f in $files) {
+            $s = Get-AuthenticodeSignature $f.FullName
+            "$($f.Name): $($s.Status), $($s.SignerCertificate.Subject), timestamped: $([bool]$s.TimeStamperCertificate)"
+            if ($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -notmatch 'O=Arpcode LLC' -or -not $s.TimeStamperCertificate) { throw "$($f.Name) is not signed by Arpcode LLC" }
+          }
 
       - name: Customer first start
         shell: pwsh
@@ -114,6 +133,13 @@ jobs:
           Get-ChildItem "$env:APPDATA\ArpyRemote\log" -Recurse -Filter '*.log' -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName | Select-String -Pattern 'install' | Select-Object -Last 15 | ForEach-Object { $_.Line } }
           if (-not (Test-Path $exe)) { Get-ChildItem $env:ProgramFiles -Directory | Where-Object Name -match 'arpy|rust' | Format-Table Name; throw "not installed at $exe" }
           "installed: $exe"
+          if ('${{ endsWith(inputs.tag, '-signed') }}' -eq 'true') {
+            foreach ($f in Get-ChildItem "$env:ProgramFiles\ArpyRemote\*" -Include *.exe, *.dll -File) {
+              $s = Get-AuthenticodeSignature $f.FullName
+              "$($f.Name): $($s.Status), $($s.SignerCertificate.Subject)"
+              if ($s.Status -ne 'Valid') { throw "$($f.Name) has no valid signature" }
+            }
+          }
           Start-Sleep 20
           Get-Service | Where-Object { $_.Name -match 'arpy|rustdesk' -or $_.DisplayName -match 'arpy|rustdesk' } | Format-Table Name, DisplayName, Status -AutoSize | Out-String -Width 200
           $pw = 'E2i' + [guid]::NewGuid().ToString('N').Substring(0, 21)
